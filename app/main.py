@@ -1,10 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import FastAPI
 
-from app.db.dependencies import get_db
+from app.api.v1.router import api_router
 from app.db.session import engine
 
 
@@ -28,13 +26,5 @@ async def root():
     return {"message": "Welcome to the AI Incident Management Copilot"}
 
 
-@app.get("/health")
-async def health_check():
-    return {"status": "healthy", "service": "incident-copilot"}
-
-
-@app.get("/health/db")
-async def health_check_db(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(text("SELECT 1"))
-
-    return {"status": "connected", "database": "postgresql", "result": result.scalar()}
+# include api routers
+app.include_router(api_router)
