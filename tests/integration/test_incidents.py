@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import Incident, IncidentEvent, IncidentLog
+from app.repositories import IncidentEventRepository
+from app.schemas.incident import IncidentCreate
+from app.services import IncidentService
 
 
 # Test database connection
@@ -17,32 +20,75 @@ async def test_database_connection(db_session: AsyncSession):
     assert result.scalar_one() == 1
 
 
-# Test creating an incident
+# Test creating an incident and inital lifecycle event
 @pytest.mark.asyncio
 async def test_create_incident(db_session: AsyncSession):
-    incident = Incident(
+
+    incident_service = IncidentService(db_session)
+
+    data = IncidentCreate(
         title="Payment service unavailable",
         description="Payment API returning 503 errors",
         service_name="payment-service",
         environment="production",
         severity="critical",
-        status="open",
+    )
+    saved_incident = await incident_service.create_incident(
+        data=data, actor="mohsin@example.com"
     )
 
-    db_session.add(incident)
-    await db_session.commit()
-
-    result = await db_session.execute(
-        select(Incident).where(Incident.id == incident.id)
-    )
-
-    saved_incident = result.scalar_one()
-
-    assert saved_incident.id == incident.id
+    # Verify Incident
+    assert saved_incident.id is not None
     assert saved_incident.title == "Payment service unavailable"
     assert saved_incident.severity == "critical"
     assert saved_incident.status == "open"
     assert saved_incident.created_at is not None
+
+    # Verify initial event
+    result = await db_session.execute(
+        select(IncidentEvent).where(IncidentEvent.incident_id == saved_incident.id)
+    )
+
+    event = result.scalar_one()
+
+    assert event.event_type == "incident_created"
+    assert event.old_value is None
+    assert event.new_value == "open"
+    assert event.actor == "mohsin@example.com"
+
+
+# Test create incident rollback
+@pytest.mark.asyncio
+async def test_create_incident_rollback(db_session: AsyncSession, monkeypatch):
+    async def failing_create(self, event):
+        raise RuntimeError("Simulated event creation failure")
+
+    monkeypatch.setattr(IncidentEventRepository, "create", failing_create)
+
+    incident_service = IncidentService(db_session)
+
+    data = IncidentCreate(
+        title="Payment service unavailable",
+        description="Payment API returning 503 errors",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    with pytest.raises(RuntimeError, match="Simulated event creation failure"):
+        await incident_service.create_incident(data=data)
+
+    # Verify incident was rolled back
+    result = await db_session.execute(
+        select(Incident).where(Incident.title == "Payment service unavailable")
+    )
+
+    assert result.scalar_one_or_none() is None
+
+    # Verify event was not persisted
+    result = await db_session.execute(select(IncidentEvent))
+
+    assert result.scalars().all() == []
 
 
 # Test creating multiple incident logs
@@ -300,6 +346,7 @@ async def test_cascade_delete_incident(db_session: AsyncSession):
     assert events_count == 0
 
 
+# Test transaction rollback
 @pytest.mark.asyncio
 async def test_transaction_rollback(db_session: AsyncSession):
     # 1. create indicent

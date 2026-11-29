@@ -22,7 +22,7 @@ class IncidentService:
             incident = Incident(**data.model_dump(), status="open")
 
             # 2. create incident
-            created_incident = self.incident_repository.create(incident)
+            created_incident = await self.incident_repository.create(incident)
 
             # 3. create initial lifecycle event
             initial_event = IncidentEvent(
@@ -34,6 +34,6 @@ class IncidentService:
                 actor=actor or "System",
             )
 
-            self.event_repository.create(initial_event)
+            await self.event_repository.create(initial_event)
 
         return created_incident
