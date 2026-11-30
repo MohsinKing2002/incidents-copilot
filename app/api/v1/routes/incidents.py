@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,5 +15,18 @@ async def create_incident(data: IncidentCreate, db: AsyncSession = Depends(get_d
     incident_service = IncidentService(db)
 
     incident = await incident_service.create_incident(data=data)
+
+    return incident
+
+
+@router.get(
+    "/{incident_id}",
+    response_model=IncidentResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_incident_by_id(incident_id: UUID, db: AsyncSession = Depends(get_db)):
+    incident_service = IncidentService(db)
+
+    incident = await incident_service.get_incident_by_id(incident_id)
 
     return incident

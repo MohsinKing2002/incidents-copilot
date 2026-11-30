@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.exception_handlers import register_exception_handlers
 from app.api.v1.router import api_router
 from app.db.session import engine
 
@@ -19,6 +20,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# exception handler
+register_exception_handlers(app)
 
 
 @app.get("/")

@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.exceptions import IncidentNotFoundError
 from app.models import Incident, IncidentEvent, IncidentLog
 from app.repositories import IncidentEventRepository
 from app.schemas.incident import IncidentCreate
@@ -380,3 +381,42 @@ async def test_transaction_rollback(db_session: AsyncSession):
     )
 
     assert result.scalar_one_or_none() is None
+
+
+# Test Incident retrieval by ID
+@pytest.mark.asyncio
+async def test_get_incident_by_id(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+
+    # 1. Create an incident
+    data = IncidentCreate(
+        title="Payment service unavailable",
+        description="Payment API returning 503 errors",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    created_incident = await incident_service.create_incident(data=data)
+
+    # 2. Retrieve the incident
+    retrieved_incident = await incident_service.get_incident_by_id(created_incident.id)
+
+    # 3. Verify
+    assert retrieved_incident is not None
+    assert retrieved_incident.id == created_incident.id
+    assert retrieved_incident.title == "Payment service unavailable"
+    assert retrieved_incident.status == "open"
+
+
+# Test Non-existance Incident Retrieval
+@pytest.mark.asyncio
+async def test_get_non_existing_incident(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+
+    invalid_inc_id = uuid.uuid4()
+
+    with pytest.raises(IncidentNotFoundError) as exc_info:
+        await incident_service.get_incident_by_id(invalid_inc_id)
+
+    assert exc_info.value.incident_id == invalid_inc_id

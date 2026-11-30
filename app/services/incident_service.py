@@ -1,5 +1,8 @@
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import IncidentNotFoundError
 from app.models import Incident, IncidentEvent
 from app.repositories import IncidentEventRepository, IncidentRepository
 from app.schemas.incident import IncidentCreate
@@ -37,3 +40,12 @@ class IncidentService:
             await self.event_repository.create(initial_event)
 
         return created_incident
+
+    # Get Incident by ID
+    async def get_incident_by_id(self, incident_id: UUID) -> Incident:
+        incident = await self.incident_repository.get_by_id(incident_id)
+
+        if incident is None:
+            raise IncidentNotFoundError(incident_id)
+
+        return incident

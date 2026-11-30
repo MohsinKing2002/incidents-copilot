@@ -25,7 +25,7 @@ class IncidentResponse(BaseModel):
 
     id: uuid.UUID
     title: str
-    description: str
+    description: str | None
     service_name: str
 
     environment: Environment
