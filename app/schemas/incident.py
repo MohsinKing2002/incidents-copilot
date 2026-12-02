@@ -36,3 +36,10 @@ class IncidentResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
+
+
+class IncidentListResponse(BaseModel):
+    items: list[IncidentResponse]
+    total: int
+    limit: int
+    offset: int

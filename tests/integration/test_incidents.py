@@ -420,3 +420,45 @@ async def test_get_non_existing_incident(db_session: AsyncSession):
         await incident_service.get_incident_by_id(invalid_inc_id)
 
     assert exc_info.value.incident_id == invalid_inc_id
+
+
+# Test retrieve all incidents with pagination
+@pytest.mark.asyncio
+async def test_get_all_incidents_with_pagination(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+
+    # 1. Create three incidents
+    for i in range(3):
+        data = IncidentCreate(
+            title=f"Incident {i + 1}",
+            description=f"Description {i + 1}",
+            service_name="payment-service",
+            environment="production",
+            severity="high",
+        )
+
+        await incident_service.create_incident(data=data)
+
+    # 2. Retrieve first and second page
+    first_page, first_total = await incident_service.get_all_incidents(
+        limit=2, offset=0
+    )
+    second_page, second_total = await incident_service.get_all_incidents(
+        limit=2, offset=2
+    )
+
+    # 3. Verify first and second page
+    assert len(first_page) == 2
+    assert first_total == 3
+
+    assert len(second_page) == 1
+    assert second_total == 3
+
+    # 4. Verify no-duplicate id between first & second page
+    first_page_ids = {incident.id for incident in first_page}
+    second_page_ids = {incident.id for incident in second_page}
+
+    assert first_page_ids.isdisjoint(second_page_ids)
+
+    # 5. Verify all records are retrieved
+    assert len(first_page_ids | second_page_ids) == 3

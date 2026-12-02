@@ -49,3 +49,13 @@ class IncidentService:
             raise IncidentNotFoundError(incident_id)
 
         return incident
+
+    # Get All incidents with pagination
+    async def get_all_incidents(
+        self, limit: int, offset: int
+    ) -> tuple[list[Incident], int]:
+        incidents, total = await self.incident_repository.get_all(
+            limit=limit, offset=offset
+        )
+
+        return incidents, total

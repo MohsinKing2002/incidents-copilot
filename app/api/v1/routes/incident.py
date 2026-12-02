@@ -1,10 +1,14 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.dependencies import get_db
-from app.schemas.incident import IncidentCreate, IncidentResponse
+from app.schemas.incident import (
+    IncidentCreate,
+    IncidentListResponse,
+    IncidentResponse,
+)
 from app.services import IncidentService
 
 router = APIRouter(prefix="/incidents", tags=["Incidents"])
@@ -30,3 +34,20 @@ async def get_incident_by_id(incident_id: UUID, db: AsyncSession = Depends(get_d
     incident = await incident_service.get_incident_by_id(incident_id)
 
     return incident
+
+
+@router.get("", response_model=IncidentListResponse, status_code=status.HTTP_200_OK)
+async def get_all_incidents(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    incident_service = IncidentService(db)
+
+    incidents, total = await incident_service.get_all_incidents(
+        limit=limit, offset=offset
+    )
+
+    return IncidentListResponse(
+        items=incidents, limit=limit, offset=offset, total=total
+    )
