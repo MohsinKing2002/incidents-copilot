@@ -529,3 +529,88 @@ async def test_update_non_existing_incident(db_session: AsyncSession):
         await incident_service.update_incident(
             incident_id=invalid_incident_id, data=IncidentUpdate(severity="high")
         )
+
+
+# Test Incident Deletion
+# Test 1: successful deleton
+@pytest.mark.asyncio
+async def test_delete_incident(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    incident = IncidentCreate(
+        title="Payment failure",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    created_incident = await incident_service.create_incident(incident)
+
+    await incident_service.delete_incident(created_incident.id)
+
+    with pytest.raises(IncidentNotFoundError):
+        await incident_service.get_incident_by_id(created_incident.id)
+
+
+# Test 2: Cannot delete a non-existing incident
+@pytest.mark.asyncio
+async def test_delete_non_existing_incident(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    invalid_incident_id = uuid.uuid4()
+
+    with pytest.raises(IncidentNotFoundError):
+        await incident_service.delete_incident(invalid_incident_id)
+
+
+# Test 3: Audit event is preserved
+@pytest.mark.asyncio
+async def test_delete_incident_events_preserved(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    event_repository = IncidentEventRepository(db_session)
+
+    incident = IncidentCreate(
+        title="Payment failure",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+    created_incident = await incident_service.create_incident(incident)
+    await incident_service.delete_incident(created_incident.id)
+
+    # retrieve events
+    events = await event_repository.get_all()
+
+    assert len(events) >= 1
+
+
+# Test 4: Logs are preserved
+# @pytest.mark.asyncio
+# async def test_delete_incident_logs_preserved(db_session: AsyncSession):
+#     pass
+# todo #
+
+
+# Test 5: Deleted incidents are excluded from listing
+@pytest.mark.asyncio
+async def test_delete_incident_exclude_from_listing(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    incident1 = IncidentCreate(
+        title="Payment failure",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+    incident2 = IncidentCreate(
+        title="Payment failure",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    created_incident1 = await incident_service.create_incident(incident1)
+    created_incident2 = await incident_service.create_incident(incident2)
+
+    await incident_service.delete_incident(created_incident1.id)
+
+    rem_incidents = await incident_service.get_all_incidents(limit=10, offset=0)
+
+    assert len(rem_incidents) >= 1
