@@ -22,6 +22,18 @@ class IncidentRepository:
     async def get_by_id(self, incident_id: uuid.UUID) -> Incident:
         return await self.db.get(Incident, incident_id)
 
+    # Update Incident by Id
+    async def update(self, incident: Incident, updates: dict) -> Incident:
+        for field, value in updates.items():
+            setattr(incident, field, value)
+
+        await self.db.flush()
+
+        # Reload database-generated values, such as updated_at.
+        await self.db.refresh(incident)
+
+        return incident
+
     # Get all incidents with pagination
     async def get_all(self, limit: int, offset: int) -> tuple[list[Incident], int]:
         # 1. fetch paginated incidents

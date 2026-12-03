@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import IncidentNotFoundError
 from app.models import Incident, IncidentEvent
 from app.repositories import IncidentEventRepository, IncidentRepository
-from app.schemas.incident import IncidentCreate
+from app.schemas.incident import IncidentCreate, IncidentUpdate
 
 
 class IncidentService:
@@ -47,6 +47,49 @@ class IncidentService:
 
         if incident is None:
             raise IncidentNotFoundError(incident_id)
+
+        return incident
+
+    # Update Incident by ID
+    async def update_incident(
+        self, incident_id: UUID, data: IncidentUpdate, actor: str | None = None
+    ) -> Incident:
+        updates = data.model_dump(exclude_unset=True)
+
+        async with self.db.begin():
+            incident = await self.incident_repository.get_by_id(incident_id)
+
+            if incident is None:
+                raise IncidentNotFoundError(incident_id)
+
+            # Identify fields whose values actually changed.
+            changes = {
+                field: (getattr(incident, field), new_val)
+                for field, new_val in updates.items()
+                if getattr(incident, field) != new_val
+            }
+
+            if changes:
+                updated_values = {
+                    field: new_val for field, (_, new_val) in changes.items()
+                }
+
+                updated_incident = await self.incident_repository.update(
+                    incident=incident, updates=updated_values
+                )
+
+                # Create one audit event for every changed fields
+                for field, (old_val, new_val) in changes.items():
+                    event = IncidentEvent(
+                        incident_id=updated_incident.id,
+                        event_type="incident_updated",
+                        old_value=str(old_val) if old_val is not None else None,
+                        new_value=str(new_val) if new_val is not None else None,
+                        details=f"{field} updated",
+                        actor=actor or "System",
+                    )
+
+                    await self.event_repository.create(event)
 
         return incident
 

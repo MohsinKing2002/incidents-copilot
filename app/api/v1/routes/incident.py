@@ -8,6 +8,7 @@ from app.schemas.incident import (
     IncidentCreate,
     IncidentListResponse,
     IncidentResponse,
+    IncidentUpdate,
 )
 from app.services import IncidentService
 
@@ -32,6 +33,24 @@ async def get_incident_by_id(incident_id: UUID, db: AsyncSession = Depends(get_d
     incident_service = IncidentService(db)
 
     incident = await incident_service.get_incident_by_id(incident_id)
+
+    return incident
+
+
+@router.patch(
+    "/{incident_id}",
+    response_model=IncidentResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def update_incident(
+    incident_id: UUID,
+    data: IncidentUpdate,
+    actor: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    incident_service = IncidentService(db)
+
+    incident = await incident_service.update_incident(incident_id, data, actor)
 
     return incident
 
