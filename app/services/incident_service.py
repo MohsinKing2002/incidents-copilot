@@ -93,6 +93,29 @@ class IncidentService:
 
         return incident
 
+    # Delete Incident :: soft delete
+    async def delete_incident(
+        self, incident_id: UUID, actor: str | None = None
+    ) -> None:
+        async with self.db.begin():
+            incident = await self.incident_repository.get_by_id(incident_id)
+
+            if incident is None:
+                raise IncidentNotFoundError(incident_id)
+
+            event = IncidentEvent(
+                incident_id=incident.id,
+                event_type="incident_deleted",
+                old_value=None,
+                new_value=None,
+                details="Incident soft deleted",
+                actor=actor or "System",
+            )
+
+            await self.event_repository.create(event)
+
+            await self.incident_repository.soft_delete(incident)
+
     # Get All incidents with pagination
     async def get_all_incidents(
         self, limit: int, offset: int

@@ -58,6 +58,11 @@ class Incident(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # deletion timestamp :: soft delete
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
     # Relationships
     logs: Mapped[list["IncidentLog"]] = relationship(
         back_populates="incident", cascade="all, delete-orphan", passive_deletes=True
