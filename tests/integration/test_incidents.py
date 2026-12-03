@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import IncidentNotFoundError
 from app.models import Incident, IncidentEvent, IncidentLog
 from app.repositories import IncidentEventRepository
-from app.schemas.incident import IncidentCreate
+from app.schemas.incident import IncidentCreate, IncidentUpdate
 from app.services import IncidentService
 
 
@@ -462,3 +462,70 @@ async def test_get_all_incidents_with_pagination(db_session: AsyncSession):
 
     # 5. Verify all records are retrieved
     assert len(first_page_ids | second_page_ids) == 3
+
+
+# Test Incident update
+# Test 1: Partial update preserves other fields
+@pytest.mark.asyncio
+async def test_update_incident(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    incident = IncidentCreate(
+        title="Payment failure",
+        description="Payment API returning errors",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    created_incident = await incident_service.create_incident(incident)
+
+    update_data = IncidentUpdate(
+        severity="high", description="Intermittent payment failures"
+    )
+
+    updated_incident = await incident_service.update_incident(
+        created_incident.id, update_data, actor="test@example.com"
+    )
+
+    assert updated_incident.id == created_incident.id
+    assert updated_incident.severity == "high"
+    assert updated_incident.description == "Intermittent payment failures"
+
+    # Unspecified fields must remain unchanged.
+    assert updated_incident.title == "Payment failure"
+    assert updated_incident.service_name == "payment-service"
+    assert updated_incident.environment == "production"
+    assert updated_incident.status == "open"
+
+
+# Test 2: Clear a nullable field
+@pytest.mark.asyncio
+async def test_update_incident_clear_description(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+    incident = IncidentCreate(
+        title="Payment failure",
+        description="initial description",
+        service_name="payment-service",
+        environment="production",
+        severity="critical",
+    )
+
+    created_incident = await incident_service.create_incident(incident)
+    updated_incident = await incident_service.update_incident(
+        created_incident.id, IncidentUpdate(description=None)
+    )
+
+    assert updated_incident.description is None
+
+
+# Test 3: Non-existing incident
+@pytest.mark.asyncio
+async def test_update_non_existing_incident(db_session: AsyncSession):
+    incident_service = IncidentService(db_session)
+
+    invalid_incident_id = uuid.uuid4()
+
+    with pytest.raises(IncidentNotFoundError):
+        await incident_service.update_incident(
+            incident_id=invalid_incident_id, data=IncidentUpdate(severity="high")
+        )
