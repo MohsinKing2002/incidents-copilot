@@ -577,9 +577,14 @@ async def test_delete_incident_events_preserved(db_session: AsyncSession):
     await incident_service.delete_incident(created_incident.id)
 
     # retrieve events
-    events = await event_repository.get_all()
+    events, _ = await event_repository.get_all()
 
-    assert len(events) >= 1
+    # verify event is preserved
+    assert any(
+        event.incident_id == created_incident.id
+        and event.event_type == "incident_deleted"
+        for event in events
+    )
 
 
 # Test 4: Logs are preserved
@@ -611,6 +616,8 @@ async def test_delete_incident_exclude_from_listing(db_session: AsyncSession):
 
     await incident_service.delete_incident(created_incident1.id)
 
-    rem_incidents = await incident_service.get_all_incidents(limit=10, offset=0)
+    rem_incidents, total = await incident_service.get_all_incidents(limit=10, offset=0)
 
-    assert len(rem_incidents) >= 1
+    assert total == 1
+    assert len(rem_incidents) == 1
+    assert rem_incidents[0].id == created_incident2.id
