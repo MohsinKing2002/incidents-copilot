@@ -10,11 +10,17 @@ from app.schemas.incident import (
     IncidentResponse,
     IncidentUpdate,
 )
-from app.services import IncidentService
+from app.schemas.incident_log import (
+    IncidentLogCreate,
+    IncidentLogListResponse,
+    IncidentLogResponse,
+)
+from app.services import IncidentLogService, IncidentService
 
 router = APIRouter(prefix="/incidents", tags=["Incidents"])
 
 
+#  ******************** Incidents  ******************** #
 # Create Incident
 @router.post("", response_model=IncidentResponse, status_code=status.HTTP_201_CREATED)
 async def create_incident(data: IncidentCreate, db: AsyncSession = Depends(get_db)):
@@ -91,3 +97,47 @@ async def get_all_incidents(
     return IncidentListResponse(
         items=incidents, limit=limit, offset=offset, total=total
     )
+
+
+#  ******************** Incident logs  ******************** #
+# Create/Ingest log
+@router.post(
+    "/{incident_id}/logs",
+    response_model=IncidentLogResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_incident_log(
+    incident_id: UUID,
+    data: IncidentLogCreate,
+    db: AsyncSession = Depends(get_db),
+):
+    log_service = IncidentLogService(db)
+
+    incident_log = await log_service.create_log(incident_id=incident_id, data=data)
+
+    return incident_log
+
+
+# Retrieve Incident logs
+@router.get(
+    "/{incident_id}/logs",
+    response_model=IncidentLogListResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_incident_logs(
+    incident_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    level: str | None = Query(default=None, max_length=20),
+    db: AsyncSession = Depends(get_db),
+):
+    log_service = IncidentLogService(db)
+
+    logs, total = await log_service.get_incident_logs(
+        incident_id=incident_id, limit=limit, offset=offset, level=level
+    )
+
+    return IncidentLogListResponse(items=logs, total=total, limit=limit, offset=offset)
+
+
+#  ******************** Incident Events  ******************** #
