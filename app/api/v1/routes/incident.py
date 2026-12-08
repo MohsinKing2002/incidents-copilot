@@ -10,12 +10,13 @@ from app.schemas.incident import (
     IncidentResponse,
     IncidentUpdate,
 )
+from app.schemas.incident_event import IncidentEventListResponse
 from app.schemas.incident_log import (
     IncidentLogCreate,
     IncidentLogListResponse,
     IncidentLogResponse,
 )
-from app.services import IncidentLogService, IncidentService
+from app.services import IncidentEventService, IncidentLogService, IncidentService
 
 router = APIRouter(prefix="/incidents", tags=["Incidents"])
 
@@ -141,3 +142,25 @@ async def get_incident_logs(
 
 
 #  ******************** Incident Events  ******************** #
+# Retrieve Incident events
+@router.get(
+    "/{incident_id}/events",
+    response_model=IncidentEventListResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_incident_events(
+    incident_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    event_type: str = Query(default=None, max_length=50),
+    db: AsyncSession = Depends(get_db),
+):
+    incident_service = IncidentEventService(db)
+
+    events, total = await incident_service.get_incident_events(
+        incident_id=incident_id, limit=limit, offset=offset, event_type=event_type
+    )
+
+    return IncidentEventListResponse(
+        items=events, total=total, limit=limit, offset=offset
+    )

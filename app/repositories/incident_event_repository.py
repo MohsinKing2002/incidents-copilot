@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +18,30 @@ class IncidentEventRepository:
 
         return event
 
-    # Get all events
-    async def get_all(self) -> tuple[list[IncidentEvent], int]:
-        query = select(IncidentEvent)
+    # Retrieve events for incident
+    async def get_events_by_incident(
+        self, incident_id: UUID, limit: int, offset: int, event_type: str | None = None
+    ) -> tuple[list[IncidentEvent], int]:
+        filters = [IncidentEvent.incident_id == incident_id]
+
+        if event_type is not None:
+            filters.append(IncidentEvent.event_type == event_type)
+
+        # Fetch total matching records
+        count_query = select(func.count()).select_from(IncidentEvent).where(*filters)
+        total_result = await self.db.execute(count_query)
+        total = total_result.scalar_one()
+
+        # Fetch paginated result
+        query = (
+            select(IncidentEvent)
+            .where(*filters)
+            .order_by(IncidentEvent.created_at.desc(), IncidentEvent.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+
         result = await self.db.execute(query)
+        events = list(result.scalars().all())
 
-        query_count = select(func.count()).select_from(IncidentEvent)
-        counts = await self.db.execute(query_count)
-
-        return result.scalars().all(), counts.scalar_one() or 0
+        return events, total

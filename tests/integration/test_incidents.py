@@ -563,7 +563,11 @@ class TestIncidents:
         await incident_service.delete_incident(created_incident.id)
 
         # retrieve events
-        events, _ = await event_repository.get_all()
+        events, _ = await event_repository.get_events_by_incident(
+            incident_id=created_incident.id,
+            limit=10,
+            offset=0,
+        )
 
         # verify event is preserved
         assert any(

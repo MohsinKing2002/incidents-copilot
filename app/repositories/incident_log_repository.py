@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +20,7 @@ class IncidentLogRepository:
 
     # Retieve Logs for incident
     async def get_logs_by_incidents(
-        self, incident_id: int, limit: int, offset: int, level: str | None = None
+        self, incident_id: UUID, limit: int, offset: int, level: str | None = None
     ) -> tuple[list[IncidentLog], int]:
         # Construct filters
         filters = [IncidentLog.incident_id == incident_id]
