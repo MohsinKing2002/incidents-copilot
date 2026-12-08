@@ -12,7 +12,7 @@ from app.models import Incident, IncidentEvent, IncidentLog
 from app.repositories import IncidentEventRepository
 from app.schemas.incident import IncidentCreate, IncidentUpdate
 from app.schemas.incident_log import IncidentLogCreate
-from app.services import IncidentLogService, IncidentService
+from app.services import IncidentEventService, IncidentLogService, IncidentService
 
 
 #  ******************** DB Connection  ******************** #
@@ -896,3 +896,138 @@ class TestIncidentLogs:
 
         assert total == 4
         assert [log.logged_at for log in logs] == list(reversed(timestamps))
+
+
+#  ******************** Integration Test: Incident Logs  ******************** #
+@pytest.mark.asyncio
+class TestIncidentEvents:
+    """Incident Event tests"""
+
+    # Test 1: succesfull event retrieval
+    async def test_get_incident_events(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+        event_service = IncidentEventService(db_session)
+
+        # Incident creation
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment API failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        events, total = await event_service.get_incident_events(incident_id=incident.id)
+
+        assert total == 1
+        assert len(events) == 1
+        assert events[0].incident_id == incident.id
+        assert events[0].event_type == "incident_created"
+        assert events[0].new_value == "open"
+
+    # Test 2: succesfull event retrieval - pagination
+    async def test_get_incident_events_pagination(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+        event_service = IncidentEventService(db_session)
+
+        # Incident creation and update (event lifecycle)
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment API failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+        await incident_service.update_incident(
+            incident_id=incident.id,
+            data=IncidentUpdate(title="Payment service unavailable"),
+        )
+
+        events, total = await event_service.get_incident_events(
+            incident_id=incident.id, limit=1, offset=0
+        )
+
+        assert total == 2
+        assert len(events) == 1
+
+        next_events, next_total = await event_service.get_incident_events(
+            incident_id=incident.id, limit=1, offset=1
+        )
+
+        assert next_total == 2
+        assert len(next_events) == 1
+        assert events[0].id != next_events[0].id
+
+    # Test 3: filter events by event_type
+    async def test_get_incident_events_filter_by_type(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+        event_service = IncidentEventService(db_session)
+
+        # Incident creation
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment API failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        await incident_service.update_incident(
+            incident_id=incident.id,
+            data=IncidentUpdate(
+                title="Payment service unavailable",
+                severity="high",
+            ),
+        )
+
+        events, total = await event_service.get_incident_events(
+            incident_id=incident.id, event_type="incident_updated"
+        )
+
+        assert total == 2
+        assert len(events) == 2
+        assert all(event.event_type == "incident_updated" for event in events)
+
+    # Test 4: non-existent incident
+    async def test_get_events_for_nonexistent_incident(self, db_session: AsyncSession):
+        event_service = IncidentEventService(db_session)
+
+        with pytest.raises(IncidentNotFoundError):
+            await event_service.get_incident_events(uuid.uuid4())
+
+    # Test 5: soft-deleted incident
+    async def test_get_events_for_soft_deleted_incident(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+        event_service = IncidentEventService(db_session)
+
+        # Incident creation
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment API failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        # soft-delete incident
+        await incident_service.delete_incident(incident.id)
+
+        with pytest.raises(IncidentNotFoundError):
+            await event_service.get_incident_events(incident.id)
+
+        # Verify audit history is preserved
+        result = await db_session.execute(
+            select(IncidentEvent).where(IncidentEvent.incident_id == incident.id)
+        )
+
+        events = result.scalars().all()
+
+        assert len(events) == 2
+        assert {event.event_type for event in events} == {
+            "incident_created",
+            "incident_deleted",
+        }
