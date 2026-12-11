@@ -11,6 +11,7 @@ from app.schemas.incident import (
     IncidentUpdate,
 )
 from app.schemas.incident_event import IncidentEventListResponse
+from app.schemas.incident_lifecycle import IncidentStatusUpdate
 from app.schemas.incident_log import (
     IncidentLogCreate,
     IncidentLogListResponse,
@@ -61,6 +62,27 @@ async def update_incident(
     incident_service = IncidentService(db)
 
     incident = await incident_service.update_incident(incident_id, data, actor)
+
+    return incident
+
+
+# Update Incident status
+@router.patch(
+    "/{incident_id}/status",
+    response_model=IncidentResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def transition_incident_status(
+    incident_id: UUID,
+    data: IncidentStatusUpdate,
+    actor: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    incident_service = IncidentService(db)
+
+    incident = await incident_service.transition_status(
+        incident_id=incident_id, requested_status=data.status, actor=actor
+    )
 
     return incident
 

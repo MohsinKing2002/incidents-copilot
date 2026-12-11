@@ -40,6 +40,18 @@ class IncidentRepository:
 
         return incident
 
+    # Update Incident status
+    async def update_status(
+        self, incident: Incident, status: str, resolved_at: datetime | None
+    ) -> Incident:
+        incident.status = status
+        incident.resolved_at = resolved_at
+
+        await self.db.flush()
+        await self.db.refresh(incident)
+
+        return incident
+
     # Delete Incident :: Soft delete
     async def soft_delete(self, incident: Incident) -> None:
         incident.deleted_at = datetime.now(UTC)
