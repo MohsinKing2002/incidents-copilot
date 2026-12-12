@@ -64,11 +64,11 @@ class IncidentService:
             if incident is None:
                 raise IncidentNotFoundError(incident_id)
 
-            # Identify fields whose values actually changed.
+            # Identify fields whose values actually changed. and Ignore 'status' update
             changes = {
                 field: (getattr(incident, field), new_val)
                 for field, new_val in updates.items()
-                if getattr(incident, field) != new_val
+                if getattr(incident, field) != new_val and field != "status"
             }
 
             if changes:

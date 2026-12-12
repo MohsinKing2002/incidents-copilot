@@ -46,6 +46,8 @@ class IncidentListResponse(BaseModel):
 
 
 class IncidentUpdate(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
     title: str | None = Field(default=None, min_length=1)
     description: str | None = None
     service_name: str | None = Field(default=None, min_length=1)
