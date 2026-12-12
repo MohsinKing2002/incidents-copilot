@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import IncidentNotFoundError
+from app.core.exceptions import IncidentNotFoundError, InvalidIncidentTransitionError
 from app.models import Incident, IncidentEvent, IncidentLog
 from app.repositories import IncidentEventRepository
 from app.schemas.incident import IncidentCreate, IncidentUpdate
@@ -16,12 +16,12 @@ from app.services import IncidentEventService, IncidentLogService, IncidentServi
 
 
 #  ******************** DB Connection  ******************** #
-# Test database connection
 @pytest.mark.asyncio
 class TestDatabase:
     """Database connection tests"""
 
     # Note: 'self' is required as the first argument inside classes
+    # Test database connection
     async def test_database_connection(self, db_session: AsyncSession):
         result = await db_session.execute(text("SELECT 1"))
         assert result.scalar_one() == 1
@@ -1031,3 +1031,199 @@ class TestIncidentEvents:
             "incident_created",
             "incident_deleted",
         }
+
+
+#  ******************** Integration Tests: Inc Status Transition ******************** #
+@pytest.mark.asyncio
+class TestIncidentStatusTransition:
+    """Incident Status transition tests"""
+
+    # Test 1: Successful lifecycle transitions
+    async def test_incident_lifecycle_transitions(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        transitions = [
+            "acknowledged",
+            "investigating",
+            "resolved",
+            "closed",
+        ]
+
+        # Status updates
+        for requested_status in transitions:
+            incident = await incident_service.transition_status(
+                incident_id=incident.id, requested_status=requested_status
+            )
+
+            # Verify status transition
+            assert incident.status == requested_status
+
+        # Verify resolved timestamp
+        assert incident.resolved_at is not None
+
+    # Test 2: Reopen a resolved incident
+    async def test_reopen_resolved_incident(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        transitions = [
+            "acknowledged",
+            "investigating",
+            "resolved",
+        ]
+
+        # Status updates
+        for requested_status in transitions:
+            incident = await incident_service.transition_status(
+                incident_id=incident.id, requested_status=requested_status
+            )
+
+            # Verify status transition
+            assert incident.status == requested_status
+
+        assert incident.resolved_at is not None
+
+        # re-open from resolved to investigating and <=> then Verify
+        incident = await incident_service.transition_status(
+            incident_id=incident.id, requested_status=transitions[1]
+        )
+
+        assert incident.status == transitions[1]
+        assert incident.resolved_at is None
+
+    # Test 3: Invalid Transition
+    async def test_invalid_incident_transitions(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        # Invalid Status updates
+        with pytest.raises(InvalidIncidentTransitionError):
+            await incident_service.transition_status(
+                incident_id=incident.id, requested_status="resolved"
+            )
+
+    # Test 4: Closed incident cannot transition
+    async def test_closed_incident_cannot_transition(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        transitions = ["acknowledged", "investigating", "resolved", "closed"]
+
+        # Status updates
+        for requested_status in transitions:
+            incident = await incident_service.transition_status(
+                incident_id=incident.id, requested_status=requested_status
+            )
+
+            # Verify status transition
+            assert incident.status == requested_status
+
+        # Status update for Closed Inc
+        with pytest.raises(InvalidIncidentTransitionError):
+            await incident_service.transition_status(
+                incident_id=incident.id, requested_status=transitions[2]
+            )
+
+    # Test 5: Non-existent Incident
+    async def test_transition_nonexistent_incident(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        # Status update for Closed Inc
+        with pytest.raises(IncidentNotFoundError):
+            await incident_service.transition_status(
+                incident_id=uuid.uuid4(), requested_status="acknowledged"
+            )
+
+    # Test 6: Soft-deleted Incident
+    async def test_transition_soft_deleted_incident(self, db_session: AsyncSession):
+        incident_service = IncidentService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        # delete incident
+        await incident_service.delete_incident(incident.id)
+
+        with pytest.raises(IncidentNotFoundError):
+            await incident_service.transition_status(
+                incident_id=incident.id, requested_status="acknowledged"
+            )
+
+    # Test 7: Successful lifecycle transitions
+    async def test_incident_lifecycle_transitions_audit_events(
+        self, db_session: AsyncSession
+    ):
+        incident_service = IncidentService(db_session)
+        event_service = IncidentEventService(db_session)
+
+        incident = await incident_service.create_incident(
+            IncidentCreate(
+                title="Payment failure",
+                service_name="payment-service",
+                environment="production",
+                severity="critical",
+            )
+        )
+
+        transitions = ["acknowledged", "investigating"]
+
+        # Status updates
+        for requested_status in transitions:
+            incident = await incident_service.transition_status(
+                incident_id=incident.id, requested_status=requested_status
+            )
+
+            # Verify status transition
+            assert incident.status == requested_status
+
+        events, total = await event_service.get_incident_events(
+            incident_id=incident.id, event_type="incident_status_changed"
+        )
+
+        # Verify :: Events are in newest first order
+        assert total == 2
+
+        assert events[0].old_value == transitions[0]
+        assert events[0].new_value == transitions[1]
+
+        assert events[1].old_value == "open"
+        assert events[1].new_value == transitions[0]
