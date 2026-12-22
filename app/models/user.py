@@ -10,9 +10,11 @@ from app.db.base import Base
 class User(Base):
     __tablename__ = "users"
 
-    __table_args__ = CheckConstraint(
-        "role IN ('admin', 'engineer', 'viewer')",
-        name="ck_users_role",
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('admin', 'engineer', 'viewer')",
+            name="ck_users_role",
+        ),
     )
 
     # User creds, info
