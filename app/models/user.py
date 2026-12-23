@@ -21,6 +21,7 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
+    name: Mapped[str] = mapped_column(String(length=100), nullable=False)
     email: Mapped[str] = mapped_column(
         String(length=255), unique=True, nullable=False, index=True
     )
