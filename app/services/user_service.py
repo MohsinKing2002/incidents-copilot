@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import UserAlreadyExistsError, UserNotFoundError
@@ -26,16 +27,20 @@ class UserService:
         user = User(
             name=user_data.name.strip(),
             email=email,
-            password=hash_password(user_data.password),
+            hashed_password=hash_password(user_data.password),
             role="viewer",
         )
 
-        created_user = await self.user_repository.create(user)
+        try:
+            created_user = await self.user_repository.create(user)
 
-        await self.db.commit()
-        await self.db.refresh(created_user)
+            await self.db.commit()
+            await self.db.refresh(created_user)
 
-        return created_user
+            return created_user
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise UserAlreadyExistsError(email) from exc
 
     # get user by ID
     async def get_user_by_id(self, user_id: UUID) -> User:
@@ -48,6 +53,7 @@ class UserService:
 
     # get user by Email
     async def get_user_by_email(self, email: str) -> User:
+        email = str(email).strip().lower()
         user = await self.user_repository.get_by_email(email)
 
         if not user:
