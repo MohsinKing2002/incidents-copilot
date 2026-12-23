@@ -1,6 +1,7 @@
 from uuid import UUID
 
 
+## Incident-related exceptions
 class IncidentNotFoundError(Exception):
     """Raised when the requested incident does not exist."""
 
@@ -21,3 +22,26 @@ class InvalidIncidentTransitionError(Exception):
             f"Cannot transition incident from "
             f"'{current_status}' to '{requested_status}'"
         )
+
+
+## User-related exceptions
+class UserAlreadyExistsError(Exception):
+    """Raised when a user with the same email already exists"""
+
+    def __init__(self, email: str):
+        self.email = email
+
+        super().__init__(f"User with email '{email}' already exists")
+
+
+class UserNotFoundError(Exception):
+    """Raised when a user is not found"""
+
+    def __init__(self, user_id: UUID | None = None, email: str | None = None):
+        self.user_id = user_id
+        self.email = email
+
+        if user_id:
+            super().__init__(f"User with ID '{user_id}' not found")
+        else:
+            super().__init__(f"User with email '{email}' not found")
