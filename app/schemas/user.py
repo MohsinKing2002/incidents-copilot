@@ -19,3 +19,9 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+
+
+# Auth schema
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"

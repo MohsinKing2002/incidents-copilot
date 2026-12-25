@@ -45,3 +45,11 @@ class UserNotFoundError(Exception):
             super().__init__(f"User with ID '{user_id}' not found")
         else:
             super().__init__(f"User with email '{email}' not found")
+
+
+## user-auth exceptions
+class InvalidCredentialsError(Exception):
+    """Raised when user credentials are invalid"""
+
+    def __init__(self):
+        super().__init__("Invalid email or password")
