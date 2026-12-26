@@ -2,8 +2,11 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import (
+    DatabaseIntegrityError,
+    DatabaseOperationError,
     IncidentNotFoundError,
     InsufficientPermissionError,
+    InternalServerError,
     InvalidCredentialsError,
     InvalidIncidentTransitionError,
     UserAlreadyExistsError,
@@ -66,4 +69,34 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN, content={"detail": str(exc)}
+        )
+
+    ### ********* Database and Internal Server Error - Exceptions ********* ###
+    # Database integrity error - exception
+    @app.exception_handler(DatabaseIntegrityError)
+    async def database_integrity_error_handler(
+        request: Request, exc: DatabaseIntegrityError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)}
+        )
+
+    # Database operation error - exception
+    @app.exception_handler(DatabaseOperationError)
+    async def database_operation_error_handler(
+        request: Request, exc: DatabaseOperationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": str(exc)},
+        )
+
+    # Internal server error - exception
+    @app.exception_handler(InternalServerError)
+    async def internal_server_error_handler(
+        request: Request, exc: InternalServerError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": str(exc)},
         )

@@ -1,8 +1,39 @@
 from uuid import UUID
 
 
+## Base class exception
+class AppException(Exception):
+    """Base exception for all custom application/domain errors."""
+
+
+## Database & System exceptions
+class DatabaseIntegrityError(AppException):
+    """Raised when a database constraint (unique, foreign key, etc.) is violated."""
+
+    def __init__(
+        self, message: str = "Database constraint violation or duplicate entry"
+    ):
+        super().__init__(message)
+
+
+class DatabaseOperationError(AppException):
+    """Raised when a general SQLAlchemy database error occurs."""
+
+    def __init__(
+        self, message: str = "A database error occurred while processing the request"
+    ):
+        super().__init__(message)
+
+
+class InternalServerError(AppException):
+    """Raised when an unexpected internal error occurs."""
+
+    def __init__(self, message: str = "An unexpected internal server error occurred"):
+        super().__init__(message)
+
+
 ## Incident-related exceptions
-class IncidentNotFoundError(Exception):
+class IncidentNotFoundError(AppException):
     """Raised when the requested incident does not exist."""
 
     def __init__(self, incident_id: UUID):
@@ -11,7 +42,7 @@ class IncidentNotFoundError(Exception):
         super().__init__(f"Incident with ID '{incident_id}' was not found")
 
 
-class InvalidIncidentTransitionError(Exception):
+class InvalidIncidentTransitionError(AppException):
     """Raised when user tries to update invalid status"""
 
     def __init__(self, current_status: str, requested_status: str):
@@ -25,7 +56,7 @@ class InvalidIncidentTransitionError(Exception):
 
 
 ## User-related exceptions
-class UserAlreadyExistsError(Exception):
+class UserAlreadyExistsError(AppException):
     """Raised when a user with the same email already exists"""
 
     def __init__(self, email: str):
@@ -34,7 +65,7 @@ class UserAlreadyExistsError(Exception):
         super().__init__(f"User with email '{email}' already exists")
 
 
-class UserNotFoundError(Exception):
+class UserNotFoundError(AppException):
     """Raised when a user is not found"""
 
     def __init__(self, user_id: UUID | None = None, email: str | None = None):
@@ -48,7 +79,7 @@ class UserNotFoundError(Exception):
 
 
 ## user-auth exceptions = Authentication
-class InvalidCredentialsError(Exception):
+class InvalidCredentialsError(AppException):
     """Raised when user credentials are invalid"""
 
     def __init__(self):
@@ -56,7 +87,7 @@ class InvalidCredentialsError(Exception):
 
 
 ## user-Invalid-permission exceptions = Authorization
-class InsufficientPermissionError(Exception):
+class InsufficientPermissionError(AppException):
     """Raised when user doesn't have sufficient permissions"""
 
     def __init__(self):
