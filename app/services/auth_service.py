@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import InvalidCredentialsError, UserNotFoundError
 from app.core.security import create_access_token, verify_password
 from app.schemas.user import TokenResponse, UserCreate
-from app.services import UserService
+from app.services.user_service import UserService
 
 
 class AuthService:

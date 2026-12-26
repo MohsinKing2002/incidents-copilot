@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.exceptions import (
     IncidentNotFoundError,
+    InsufficientPermissionError,
     InvalidCredentialsError,
     InvalidIncidentTransitionError,
     UserAlreadyExistsError,
@@ -56,4 +57,13 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_401_UNAUTHORIZED,
             content={"detail": str(exc)},
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # insufficient permissions - exception
+    @app.exception_handler(InsufficientPermissionError)
+    async def insufficient_permission_handler(
+        request: Request, exc: InsufficientPermissionError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN, content={"detail": str(exc)}
         )

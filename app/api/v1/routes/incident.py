@@ -3,7 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies import get_current_user, require_roles
 from app.db.dependencies import get_db
+from app.models import User
 from app.schemas.incident import (
     IncidentCreate,
     IncidentListResponse,
@@ -25,10 +27,16 @@ router = APIRouter(prefix="/incidents", tags=["Incidents"])
 #  ******************** Incidents  ******************** #
 # Create Incident
 @router.post("", response_model=IncidentResponse, status_code=status.HTTP_201_CREATED)
-async def create_incident(data: IncidentCreate, db: AsyncSession = Depends(get_db)):
+async def create_incident(
+    data: IncidentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "engineer")),
+):
     incident_service = IncidentService(db)
 
-    incident = await incident_service.create_incident(data=data)
+    incident = await incident_service.create_incident(
+        data=data, actor=str(current_user.id)
+    )
 
     return incident
 
@@ -38,8 +46,12 @@ async def create_incident(data: IncidentCreate, db: AsyncSession = Depends(get_d
     "/{incident_id}",
     response_model=IncidentResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
 )
-async def get_incident_by_id(incident_id: UUID, db: AsyncSession = Depends(get_db)):
+async def get_incident_by_id(
+    incident_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
     incident_service = IncidentService(db)
 
     incident = await incident_service.get_incident_by_id(incident_id)
@@ -56,12 +68,14 @@ async def get_incident_by_id(incident_id: UUID, db: AsyncSession = Depends(get_d
 async def update_incident(
     incident_id: UUID,
     data: IncidentUpdate,
-    actor: str | None = None,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "engineer")),
 ):
     incident_service = IncidentService(db)
 
-    incident = await incident_service.update_incident(incident_id, data, actor)
+    incident = await incident_service.update_incident(
+        incident_id=incident_id, data=data, actor=str(current_user.id)
+    )
 
     return incident
 
@@ -75,13 +89,15 @@ async def update_incident(
 async def transition_incident_status(
     incident_id: UUID,
     data: IncidentStatusUpdate,
-    actor: str | None = None,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "engineer")),
 ):
     incident_service = IncidentService(db)
 
     incident = await incident_service.transition_status(
-        incident_id=incident_id, requested_status=data.status, actor=actor
+        incident_id=incident_id,
+        requested_status=data.status,
+        actor=str(current_user.id),
     )
 
     return incident
@@ -94,18 +110,25 @@ async def transition_incident_status(
 )
 async def delete_incident(
     incident_id: UUID,
-    actor: str | None = None,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles("admin")),
 ):
     incident_service = IncidentService(db)
 
-    await incident_service.delete_incident(incident_id, actor)
+    await incident_service.delete_incident(
+        incident_id=incident_id, actor=str(current_user.id)
+    )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # Retrieve all Incidents
-@router.get("", response_model=IncidentListResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    "",
+    response_model=IncidentListResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
+)
 async def get_all_incidents(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -128,6 +151,7 @@ async def get_all_incidents(
     "/{incident_id}/logs",
     response_model=IncidentLogResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "engineer"))],
 )
 async def create_incident_log(
     incident_id: UUID,
@@ -146,6 +170,7 @@ async def create_incident_log(
     "/{incident_id}/logs",
     response_model=IncidentLogListResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
 )
 async def get_incident_logs(
     incident_id: UUID,
@@ -169,6 +194,7 @@ async def get_incident_logs(
     "/{incident_id}/events",
     response_model=IncidentEventListResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
 )
 async def get_incident_events(
     incident_id: UUID,

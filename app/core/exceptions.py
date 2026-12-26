@@ -47,9 +47,17 @@ class UserNotFoundError(Exception):
             super().__init__(f"User with email '{email}' not found")
 
 
-## user-auth exceptions
+## user-auth exceptions = Authentication
 class InvalidCredentialsError(Exception):
     """Raised when user credentials are invalid"""
 
     def __init__(self):
         super().__init__("Invalid email or password")
+
+
+## user-Invalid-permission exceptions = Authorization
+class InsufficientPermissionError(Exception):
+    """Raised when user doesn't have sufficient permissions"""
+
+    def __init__(self):
+        super().__init__("You don't have permission to perform this action")
