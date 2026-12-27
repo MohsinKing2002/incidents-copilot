@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.decorators import transactional
 from app.core.exceptions import IncidentNotFoundError
 from app.models import IncidentLog
 from app.repositories import IncidentLogRepository, IncidentRepository
@@ -16,18 +17,18 @@ class IncidentLogService:
         self.log_repository = IncidentLogRepository(db)
 
     # Create/Ingestion log service
+    @transactional
     async def create_log(
         self, incident_id: UUID, data: IncidentLogCreate
     ) -> IncidentLog:
-        async with self.db.begin():
-            incident = await self.incident_repository.get_by_id(incident_id)
+        incident = await self.incident_repository.get_by_id(incident_id)
 
-            if incident is None:
-                raise IncidentNotFoundError(incident_id)
+        if incident is None:
+            raise IncidentNotFoundError(incident_id)
 
-            log = IncidentLog(incident_id=incident_id, **data.model_dump())
+        log = IncidentLog(incident_id=incident_id, **data.model_dump())
 
-            created_log = await self.log_repository.create(log)
+        created_log = await self.log_repository.create(log)
 
         return created_log
 
