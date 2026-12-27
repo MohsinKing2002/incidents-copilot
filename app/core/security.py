@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
 
 import jwt
 from pwdlib import PasswordHash
@@ -20,7 +19,7 @@ def verify_password(password: str, hashed_password: str) -> bool:
 
 
 # Create access token
-def create_access_token(user_id: UUID) -> str:
+def create_access_token(user_id: str) -> str:
     expires_at = datetime.now(UTC) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )

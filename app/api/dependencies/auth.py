@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 import jwt
 from fastapi import Depends
@@ -22,10 +23,12 @@ async def get_current_user(
     try:
         payload = decode_access_token(token)
 
-        user_id = payload.get("sub")
+        subject = payload.get("sub")
 
-        if not user_id:
+        if not isinstance(subject, str):
             raise InvalidCredentialsError()
+
+        user_id = UUID(subject)
 
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise InvalidCredentialsError()
