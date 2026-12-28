@@ -1,7 +1,12 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import jwt
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models import User
 
 BASE_URL = "/api/v1/auth"
@@ -166,7 +171,6 @@ class TestUserLoginAPI:
         await db_session.flush()
 
         response = await login_user(client)
-        print(vars(response))
 
         assert response.status_code == 401
 
@@ -176,7 +180,114 @@ class TestUserLoginAPI:
 class TestAuthentication:
     """User authentication tests"""
 
-    # todo
+    # Test 1: Valid access token
+    async def test_get_current_user(self, client):
+        await register_user(client)
+
+        login_response = await login_user(client)
+        token = login_response.json()["access_token"]
+
+        response = await get_authenticated_user(client, token)
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["email"] == "test@example.com"
+        assert data["role"] == "viewer"
+
+    # Test 2: Missing token
+    async def test_missing_token(self, client):
+        response = await client.get(f"{BASE_URL}/me")
+
+        assert response.status_code == 401
+
+    # Test 3: Malformed token
+    async def test_malformed_token(self, client):
+        response = await get_authenticated_user(client, "malformed.token.value")
+
+        assert response.status_code == 401
+
+    # Test 4: Expired token
+    async def test_expired_token(self, client):
+        # Create a JWT token that is already expired
+        expired_at = datetime.now(UTC) - timedelta(minutes=10)
+
+        expired_token = jwt.encode(
+            {
+                "sub": str(uuid4()),
+                "exp": expired_at,
+                "iat": expired_at - timedelta(minutes=10),
+                "type": "access",
+            },
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+        response = await get_authenticated_user(client, expired_token)
+
+        assert response.status_code == 401
+
+    # Test 5: Invalid signature
+    async def test_invalid_signature(self, client):
+        # Create a JWT token with an invalid signature
+        invalid_token = jwt.encode(
+            {
+                "sub": str(uuid4()),
+                "exp": datetime.now(UTC) + timedelta(minutes=10),
+                "type": "access",
+            },
+            "secret$invalid_secret_key_long_value",
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+        response = await get_authenticated_user(client, invalid_token)
+
+        assert response.status_code == 401
+
+    # Test 6: Nonexistent user
+    async def test_nonexistent_user(self, client):
+
+        from app.core.security import create_access_token
+
+        token = create_access_token(str(uuid4()))
+
+        response = await get_authenticated_user(client, token)
+
+        assert response.status_code == 401
+
+    # Test 7: Invalid UUID in subject
+    async def test_invalid_uuid_subject(self, client):
+        from app.core.security import create_access_token
+
+        # Create a token with an invalid UUID in the subject
+        invalid_uuid_token = create_access_token("invalid-uuid")
+
+        response = await get_authenticated_user(client, invalid_uuid_token)
+
+        assert response.status_code == 401
+
+    # Test 8: Inactive User cannot access protected endpoint
+    async def test_inactive_user_access(self, client, db_session: AsyncSession):
+        registration = await register_user(client)
+        assert registration.status_code == 201
+
+        login_response = await login_user(client)
+        token = login_response.json()["access_token"]
+
+        # Deactivate the user
+        result = await db_session.execute(
+            select(User).where(User.email == "test@example.com")
+        )
+
+        user = result.scalar_one()
+        user.is_active = False
+
+        await db_session.flush()
+
+        response = await get_authenticated_user(client, token)
+
+        assert response.status_code == 401
 
 
 # ******************** Authorization Tests ******************** #
