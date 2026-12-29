@@ -295,4 +295,192 @@ class TestAuthentication:
 class TestAuthorization:
     """User authorization tests"""
 
-    # todo
+    # Test 1: Viewer cannot create incident
+    async def test_viewer_cannot_create_incident(self, client):
+        await register_user(client)
+
+        login_response = await login_user(client)
+        token = login_response.json()["access_token"]
+
+        response = await create_incident(client, token)
+
+        assert response.status_code == 403
+
+    # Test 2: Engineer can create incident
+    async def test_engineer_can_create_incident(self, client, db_session: AsyncSession):
+        await register_user(client, email="engineer@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="engineer@example.com", role="engineer"
+        )
+
+        login_response = await login_user(client, email=user.email)
+        token = login_response.json()["access_token"]
+
+        response = await create_incident(client, token)
+
+        assert response.status_code == 201
+
+    # Test 3: Admin can create incident
+    async def test_admin_can_create_incident(self, client, db_session: AsyncSession):
+        await register_user(client, email="admin@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="admin@example.com", role="admin"
+        )
+
+        login_response = await login_user(client, email=user.email)
+        token = login_response.json()["access_token"]
+
+        response = await create_incident(client, token)
+
+        assert response.status_code == 201
+
+    # Test 4: Viewer can retrieve incident
+    async def test_viewer_can_retrieve_incident(self, client, db_session: AsyncSession):
+        # create engineer and incident
+        await register_user(client, email="engineer@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="engineer@example.com", role="engineer"
+        )
+
+        engineer_login_response = await login_user(client, email=user.email)
+        engineer_token = engineer_login_response.json()["access_token"]
+
+        incident_response = await create_incident(client, engineer_token)
+        incident_id = incident_response.json()["id"]
+
+        assert incident_response.status_code == 201
+
+        # Create viewer and retrieve incident
+        viewer_registration = await register_user(client, email="viewer@example.com")
+        assert viewer_registration.status_code == 201
+
+        viewer_login_response = await login_user(client, email="viewer@example.com")
+        viewer_token = viewer_login_response.json()["access_token"]
+
+        response = await client.get(
+            f"/api/v1/incidents/{incident_id}",
+            headers={"Authorization": f"Bearer {viewer_token}"},
+        )
+
+        assert response.status_code == 200
+
+    # Test 5: Viewer cannot update incident
+    async def test_viewer_cannot_update_incident(
+        self, client, db_session: AsyncSession
+    ):
+        # create engineer and incident
+        await register_user(client, email="engineer@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="engineer@example.com", role="engineer"
+        )
+
+        engineer_login_response = await login_user(client, email=user.email)
+        engineer_token = engineer_login_response.json()["access_token"]
+
+        incident_response = await create_incident(client, engineer_token)
+        incident_id = incident_response.json()["id"]
+
+        assert incident_response.status_code == 201
+
+        # Create viewer and attempt to update incident
+        viewer_registration = await register_user(client, email="viewer@example.com")
+        assert viewer_registration.status_code == 201
+
+        viewer_login_response = await login_user(client, email="viewer@example.com")
+        viewer_token = viewer_login_response.json()["access_token"]
+
+        response = await client.patch(
+            f"/api/v1/incidents/{incident_id}",
+            headers={"Authorization": f"Bearer {viewer_token}"},
+            json={"title": "Updated payment failure"},
+        )
+
+        assert response.status_code == 403
+
+    # Test 6: Engineer cannot delete incident
+    async def test_engineer_cannot_delete_incident(
+        self, client, db_session: AsyncSession
+    ):
+        # create engineer and incident
+        await register_user(client, email="engineer@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="engineer@example.com", role="engineer"
+        )
+
+        engineer_login_response = await login_user(client, email=user.email)
+        engineer_token = engineer_login_response.json()["access_token"]
+
+        incident_response = await create_incident(client, engineer_token)
+        incident_id = incident_response.json()["id"]
+
+        assert incident_response.status_code == 201
+
+        response = await client.delete(
+            f"/api/v1/incidents/{incident_id}",
+            headers={"Authorization": f"Bearer {engineer_token}"},
+        )
+
+        assert response.status_code == 403
+
+    # Test 7: Admin can delete incident
+    async def test_admin_can_delete_incident(self, client, db_session: AsyncSession):
+        # create admin and incident
+        await register_user(client, email="admin@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="admin@example.com", role="admin"
+        )
+
+        admin_login_response = await login_user(client, email=user.email)
+        admin_token = admin_login_response.json()["access_token"]
+
+        incident_response = await create_incident(client, admin_token)
+        incident_id = incident_response.json()["id"]
+
+        assert incident_response.status_code == 201
+
+        response = await client.delete(
+            f"/api/v1/incidents/{incident_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+
+        assert response.status_code == 204
+
+    # Test 8: Unauthenticated user cannot access incidents
+    async def test_unauthenticated_user_cannot_access_incidents(self, client):
+
+        response = await client.get("/api/v1/incidents")
+
+        assert response.status_code == 401
+
+    # Test 9: Engineer can transition incident status
+    async def test_engineer_can_transition_incident_status(
+        self, client, db_session: AsyncSession
+    ):
+        # create engineer and incident
+        await register_user(client, email="engineer@example.com")
+
+        user = await set_user_role(
+            db_session=db_session, email="engineer@example.com", role="engineer"
+        )
+
+        engineer_login_response = await login_user(client, email=user.email)
+        engineer_token = engineer_login_response.json()["access_token"]
+
+        incident_response = await create_incident(client, engineer_token)
+        incident_id = incident_response.json()["id"]
+
+        assert incident_response.status_code == 201
+
+        response = await client.patch(
+            f"/api/v1/incidents/{incident_id}/status",
+            headers={"Authorization": f"Bearer {engineer_token}"},
+            json={"status": "acknowledged"},
+        )
+
+        assert response.status_code == 200
