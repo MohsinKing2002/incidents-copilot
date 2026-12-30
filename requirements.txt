@@ -13,3 +13,9 @@ email-validator==2.4.0
 pwdlib[argon2]==0.4.2
 PyJWT==2.15.1
 python-multipart==0.0.34
+pgvector==0.5.1
+safetensors==0.8.0
+sentence-transformers==6.3.0
+tokenizers==0.23.3
+torch==2.16.0
+transformers==5.27.1
